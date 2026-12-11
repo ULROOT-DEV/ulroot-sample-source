@@ -117,6 +117,8 @@ msbuild local-UDP-sample.sln /p:Configuration=Release /p:Platform="Any CPU"
 - Debug: `local-UDP-sample\bin\Debug\local-UDP-sample.exe`
 - Release: `local-UDP-sample\bin\Release\local-UDP-sample.exe`
 
+화면 로그는 실행 파일 옆의 `Logs/yyyyMMdd/local-UDP-sample-<프로세스 ID>.log`에도 UTF-8로 저장됩니다. 자정 이후 첫 메시지부터 새 날짜 폴더에 기록되며, 화면에서 로그를 지워도 파일에는 남습니다.
+
 ---
 
 ## 문제 해결 (Troubleshooting)

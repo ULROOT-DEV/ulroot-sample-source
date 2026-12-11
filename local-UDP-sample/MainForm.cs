@@ -7,6 +7,7 @@ using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Threading.Tasks;
 using System.Windows.Forms;
+using LifeSmart.Samples;
 using LocalUdpSample.Client;
 using LocalUdpSample.Protocol;
 
@@ -34,6 +35,8 @@ namespace LocalUdpSample
 
         private readonly LifeSmartUdpClient _udpClient = new LifeSmartUdpClient();
         private readonly LifeSmartEventReceiver _eventReceiver = new LifeSmartEventReceiver();
+
+        private readonly DailyFileLog _fileLog = new DailyFileLog();
 
         public MainForm()
         {
@@ -472,8 +475,7 @@ namespace LocalUdpSample
                 rtbLog.Clear();
             }
 
-            string timestamp = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff");
-            rtbLog.AppendText($"[{timestamp}] {message}{Environment.NewLine}");
+            rtbLog.AppendText(_fileLog.Append(message));
             rtbLog.SelectionStart = rtbLog.TextLength;
             rtbLog.ScrollToCaret();
         }

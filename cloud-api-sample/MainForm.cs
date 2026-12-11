@@ -3,6 +3,7 @@ using System.Drawing;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows.Forms;
+using LifeSmart.Samples;
 using CloudApiSample.Client;
 using CloudApiSample.Protocol;
 using Newtonsoft.Json.Linq;
@@ -34,6 +35,8 @@ namespace CloudApiSample
 
         private readonly LifeSmartCloudClient _cloudClient = new LifeSmartCloudClient();
         private readonly LifeSmartWebSocketClient _wsClient = new LifeSmartWebSocketClient();
+
+        private readonly DailyFileLog _fileLog = new DailyFileLog();
 
         public MainForm()
         {
@@ -173,7 +176,7 @@ namespace CloudApiSample
                         txtUserToken.Text = newToken;
                         AppendLog("[안내] 새로 발급된 UserToken을 입력란에 자동 반영했습니다.");
                     }
-                });
+                }, logResponseBody: false);
         }
 
         #endregion
@@ -449,7 +452,8 @@ namespace CloudApiSample
             Button triggerButton,
             string actionDescription,
             Func<CloudApiConfig, Task<CloudApiResponse>> requestFunc,
-            Action<CloudApiResponse> onSuccess = null)
+            Action<CloudApiResponse> onSuccess = null,
+            bool logResponseBody = true)
         {
             if (!TryBuildCloudConfig(out CloudApiConfig config))
             {
@@ -461,7 +465,8 @@ namespace CloudApiSample
             {
                 AppendLog($"요청 실행: {actionDescription}");
                 CloudApiResponse response = await requestFunc(config);
-                AppendLog($"[응답 수신 (HTTP {response.HttpStatusCode})]\r\n{response.ToPrettyJson()}");
+                string details = logResponseBody ? response.ToPrettyJson() : $"인증 응답 코드: {response.Code}";
+                AppendLog($"[응답 수신 (HTTP {response.HttpStatusCode})]\r\n{details}");
                 onSuccess?.Invoke(response);
             }
             catch (Exception ex)
@@ -552,8 +557,7 @@ namespace CloudApiSample
                 rtbLog.Clear();
             }
 
-            string timestamp = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff");
-            rtbLog.AppendText($"[{timestamp}] {message}{Environment.NewLine}");
+            rtbLog.AppendText(_fileLog.Append(message));
             rtbLog.SelectionStart = rtbLog.TextLength;
             rtbLog.ScrollToCaret();
         }

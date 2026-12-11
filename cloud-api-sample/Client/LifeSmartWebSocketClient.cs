@@ -82,7 +82,7 @@ namespace CloudApiSample.Client
                 // 매뉴얼 7.3: 연결 직후 즉시 WbAuth 인증 메시지를 전송합니다.
                 JObject authPayload = BuildAuthPayload(config, "WbAuth");
                 await SendTextAsync(ws, authPayload.ToString(Formatting.None), cancellationToken).ConfigureAwait(false);
-                StatusChanged?.Invoke(this, $"[WS -> SEND WbAuth]\r\n{authPayload.ToString(Formatting.Indented)}");
+                StatusChanged?.Invoke(this, $"[WS -> SEND WbAuth] id={authPayload["id"]}");
 
                 // 백그라운드 수신 루프 시작
                 _receiveLoopTask = Task.Run(() => ReceiveLoopAsync(ws, _cts.Token));

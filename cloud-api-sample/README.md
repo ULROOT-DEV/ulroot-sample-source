@@ -127,6 +127,8 @@ msbuild cloud-api-sample.sln /p:Configuration=Release /p:Platform="Any CPU"
 - Debug: `cloud-api-sample\bin\Debug\cloud-api-sample.exe`
 - Release: `cloud-api-sample\bin\Release\cloud-api-sample.exe`
 
+화면 로그는 실행 파일 옆의 `Logs/yyyyMMdd/cloud-api-sample-<프로세스 ID>.log`에도 UTF-8로 저장됩니다. 자정 이후 첫 메시지부터 새 날짜 폴더에 기록되며, 화면에서 로그를 지워도 파일에는 남습니다.
+
 ---
 
 ## 자주 발생하는 오류 코드 (매뉴얼 4.3)

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.NetworkInformation;
@@ -38,6 +39,9 @@ namespace LocalUdpSample
 
         private readonly DailyFileLog _fileLog = new DailyFileLog();
 
+        /// <summary>실행 파일과 같은 폴더에 두는 입력값 저장 파일입니다.</summary>
+        private static string SettingsPath => Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "local-UDP-sample.ini");
+
         public MainForm()
         {
             InitializeComponent();
@@ -56,6 +60,7 @@ namespace LocalUdpSample
         private void MainForm_Load(object sender, EventArgs e)
         {
             notifyTimer.Interval = NotifyRenewalIntervalMs;
+            LoadSavedSettings();
             AppendLog("LifeSmart Local UDP 샘플이 준비되었습니다. Station 정보를 입력하거나 [자동 검색]을 눌러 시작하세요.");
         }
 
@@ -91,6 +96,7 @@ namespace LocalUdpSample
 
                 // 첫 번째로 발견된 Smart Station의 IP를 자동으로 입력란에 반영
                 txtStationIp.Text = stations[0].IpAddress.ToString();
+                SaveCurrentSettings();
             }
             catch (Exception ex)
             {
@@ -232,6 +238,7 @@ namespace LocalUdpSample
                 // 2) Smart Station에 이벤트 수신 대상 IP와 Port를 등록(cfg:notify)합니다.
                 LifeSmartPacket response = await _udpClient.RegisterNotifyAsync(config, receiveIp, receivePort);
                 AppendLog($"[NOTIFY 등록 완료]\r\n{response.ToPrettyJson()}");
+                SaveCurrentSettings();
 
                 // 3) 300초 만료 방지를 위한 자동 갱신 타이머 시작 (240초 주기)
                 notifyTimer.Start();
@@ -348,6 +355,7 @@ namespace LocalUdpSample
                 AppendLog($"요청 실행: {actionDescription}");
                 LifeSmartPacket response = await requestFunc(config);
                 AppendLog($"[응답 수신]\r\n{response.ToPrettyJson()}");
+                SaveCurrentSettings();
             }
             catch (Exception ex)
             {
@@ -443,6 +451,74 @@ namespace LocalUdpSample
             catch
             {
                 return string.Empty;
+            }
+        }
+
+        /// <summary>
+        /// 이전에 성공한 작업에서 저장한 입력값을 다시 채웁니다.
+        /// </summary>
+        private void LoadSavedSettings()
+        {
+            try
+            {
+                Dictionary<string, string> values = IniFile.Load(SettingsPath);
+                if (values.Count == 0)
+                {
+                    return;
+                }
+
+                ApplySavedText(txtStationIp, values, "StationIp");
+                ApplySavedText(txtModel, values, "Model");
+                ApplySavedText(txtLocalPort, values, "LocalPort");
+                ApplySavedText(txtToken, values, "Token");
+                ApplySavedText(txtReceiveIp, values, "ReceiveIp");
+                ApplySavedText(txtReceivePort, values, "ReceivePort");
+                ApplySavedText(txtDeviceMe, values, "DeviceMe");
+                ApplySavedText(txtDeviceIdx, values, "DeviceIdx");
+                ApplySavedText(txtControlType, values, "ControlType");
+                ApplySavedText(txtControlVal, values, "ControlVal");
+
+                AppendLog($"[설정] 저장된 입력값을 불러왔습니다: {SettingsPath}");
+            }
+            catch (Exception ex)
+            {
+                AppendLog($"[설정] 저장된 입력값을 불러오지 못했습니다: {ex.Message}");
+            }
+        }
+
+        /// <summary>
+        /// 현재 입력값을 실행 파일 옆 INI 파일에 저장합니다.
+        /// </summary>
+        private void SaveCurrentSettings()
+        {
+            try
+            {
+                IniFile.Save(SettingsPath, "LocalUdp", new[]
+                {
+                    new KeyValuePair<string, string>("StationIp", txtStationIp.Text),
+                    new KeyValuePair<string, string>("Model", txtModel.Text),
+                    new KeyValuePair<string, string>("LocalPort", txtLocalPort.Text),
+                    new KeyValuePair<string, string>("Token", txtToken.Text),
+                    new KeyValuePair<string, string>("ReceiveIp", txtReceiveIp.Text),
+                    new KeyValuePair<string, string>("ReceivePort", txtReceivePort.Text),
+                    new KeyValuePair<string, string>("DeviceMe", txtDeviceMe.Text),
+                    new KeyValuePair<string, string>("DeviceIdx", txtDeviceIdx.Text),
+                    new KeyValuePair<string, string>("ControlType", txtControlType.Text),
+                    new KeyValuePair<string, string>("ControlVal", txtControlVal.Text)
+                });
+            }
+            catch (Exception ex)
+            {
+                AppendLog($"[설정] 입력값 저장 실패: {ex.Message}");
+            }
+        }
+
+        private static void ApplySavedText(TextBox textBox, Dictionary<string, string> values, string key)
+        {
+            string value = IniFile.Get(values, key);
+            if (value != null)
+            {
+                textBox.Text = value;
             }
         }
 

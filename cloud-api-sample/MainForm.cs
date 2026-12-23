@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -38,6 +40,9 @@ namespace CloudApiSample
 
         private readonly DailyFileLog _fileLog = new DailyFileLog();
 
+        /// <summary>실행 파일과 같은 폴더에 두는 입력값 저장 파일입니다.</summary>
+        private static string SettingsPath => Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "cloud-api-sample.ini");
+
         public MainForm()
         {
             InitializeComponent();
@@ -68,6 +73,7 @@ namespace CloudApiSample
 
         private void MainForm_Load(object sender, EventArgs e)
         {
+            LoadSavedSettings();
             AppendLog("LifeSmart Cloud API 샘플이 준비되었습니다.");
             AppendLog("[공통 필수] AppKey, AppToken을 입력하세요.");
             AppendLog("[1단계 (선택)] UserToken이 아직 없는 경우에만 [3.1 인증 URL 팝업]으로 사용자 로그인·승인을 진행해 UserToken을 발급받으세요.");
@@ -158,6 +164,7 @@ namespace CloudApiSample
                 }
 
                 AppendLog($"[1단계 인증 완료 -> 2단계 반영] userid={txtUserId.Text}, region={popup.ResultRegionId}, svrurl={txtServerUrl.Text}");
+                SaveCurrentSettings();
             }
         }
 
@@ -366,14 +373,14 @@ namespace CloudApiSample
         {
             if (_wsClient.IsConnected)
             {
-                btnWsToggle.Enabled = false;
+                SetWsToggleEnabled(false);
                 try
                 {
-                    await _wsClient.DisconnectAsync();
+                    await _wsClient.DisconnectAsync().ConfigureAwait(true);
                 }
                 finally
                 {
-                    btnWsToggle.Enabled = true;
+                    SetWsToggleEnabled(true);
                 }
                 return;
             }
@@ -383,11 +390,12 @@ namespace CloudApiSample
                 return;
             }
 
-            btnWsToggle.Enabled = false;
+            SetWsToggleEnabled(false);
             try
             {
-                await _wsClient.ConnectAndAuthenticateAsync(config);
+                await _wsClient.ConnectAndAuthenticateAsync(config).ConfigureAwait(true);
                 SetWebSocketUiState(isConnected: true);
+                SaveCurrentSettings();
             }
             catch (Exception ex)
             {
@@ -397,7 +405,7 @@ namespace CloudApiSample
             }
             finally
             {
-                btnWsToggle.Enabled = true;
+                SetWsToggleEnabled(true);
             }
         }
 
@@ -421,8 +429,35 @@ namespace CloudApiSample
             BeginInvoke(new Action(() =>
             {
                 SetWebSocketUiState(isConnected: false);
+                SetWsToggleEnabled(true);
                 AppendLog("[WS] WebSocket 연결이 종료되었습니다.");
             }));
+        }
+
+        /// <summary>
+        /// WebSocket 토글 버튼의 활성 상태를 UI 스레드에서만 변경합니다.
+        /// </summary>
+        private void SetWsToggleEnabled(bool enabled)
+        {
+            if (IsDisposed || !IsHandleCreated)
+            {
+                return;
+            }
+
+            if (InvokeRequired)
+            {
+                try
+                {
+                    BeginInvoke(new Action<bool>(SetWsToggleEnabled), enabled);
+                }
+                catch (ObjectDisposedException)
+                {
+                    // 폼 종료 중 발생하는 비동기 호출 무시
+                }
+                return;
+            }
+
+            btnWsToggle.Enabled = enabled;
         }
 
         private void SetWebSocketUiState(bool isConnected)
@@ -468,6 +503,10 @@ namespace CloudApiSample
                 string details = logResponseBody ? response.ToPrettyJson() : $"인증 응답 코드: {response.Code}";
                 AppendLog($"[응답 수신 (HTTP {response.HttpStatusCode})]\r\n{details}");
                 onSuccess?.Invoke(response);
+                if (response.Code == 0)
+                {
+                    SaveCurrentSettings();
+                }
             }
             catch (Exception ex)
             {
@@ -527,6 +566,102 @@ namespace CloudApiSample
                 serverUrl: serverUrl,
                 webSocketUrl: wsUrl);
             return true;
+        }
+
+        /// <summary>
+        /// 이전에 성공한 작업에서 저장한 입력값을 다시 채웁니다.
+        /// </summary>
+        private void LoadSavedSettings()
+        {
+            try
+            {
+                Dictionary<string, string> values = IniFile.Load(SettingsPath);
+                if (values.Count == 0)
+                {
+                    return;
+                }
+
+                ApplySavedText(txtAppKey, values, "AppKey");
+                ApplySavedText(txtAppToken, values, "AppToken");
+                ApplySavedText(txtUserId, values, "UserId");
+                ApplySavedText(txtUserToken, values, "UserToken");
+
+                CloudRegionInfo region = CloudRegionInfo.FindByRegionId(IniFile.Get(values, "RegionId"));
+                if (region != null)
+                {
+                    cboRegion.SelectedItem = region;
+                }
+
+                // 리전 선택이 URL을 덮어쓰므로, 저장된 URL은 그 다음에 반영합니다.
+                ApplySavedText(txtServerUrl, values, "ServerUrl");
+                ApplySavedText(txtWsUrl, values, "WsUrl");
+                ApplySavedText(txtAgt, values, "Agt");
+                ApplySavedText(txtMe, values, "Me");
+                ApplySavedText(txtIdx, values, "Idx");
+                ApplySavedText(txtEpType, values, "EpType");
+                ApplySavedText(txtEpVal, values, "EpVal");
+                ApplySavedText(txtEpTag, values, "EpTag");
+                ApplySavedText(txtSceneId, values, "SceneId");
+                ApplySavedText(txtSceneType, values, "SceneType");
+                ApplySavedText(txtSceneRgbw, values, "SceneRgbw");
+
+                if (int.TryParse(IniFile.Get(values, "DegreeIndex"), out int degreeIndex)
+                    && degreeIndex >= 0
+                    && degreeIndex < cboDegree.Items.Count)
+                {
+                    cboDegree.SelectedIndex = degreeIndex;
+                }
+
+                AppendLog($"[설정] 저장된 입력값을 불러왔습니다: {SettingsPath}");
+            }
+            catch (Exception ex)
+            {
+                AppendLog($"[설정] 저장된 입력값을 불러오지 못했습니다: {ex.Message}");
+            }
+        }
+
+        /// <summary>
+        /// 현재 입력값을 실행 파일 옆 INI 파일에 저장합니다.
+        /// </summary>
+        private void SaveCurrentSettings()
+        {
+            try
+            {
+                string regionId = (cboRegion.SelectedItem as CloudRegionInfo)?.RegionId ?? string.Empty;
+                IniFile.Save(SettingsPath, "CloudApi", new[]
+                {
+                    new KeyValuePair<string, string>("AppKey", txtAppKey.Text),
+                    new KeyValuePair<string, string>("AppToken", txtAppToken.Text),
+                    new KeyValuePair<string, string>("UserId", txtUserId.Text),
+                    new KeyValuePair<string, string>("UserToken", txtUserToken.Text),
+                    new KeyValuePair<string, string>("RegionId", regionId),
+                    new KeyValuePair<string, string>("ServerUrl", txtServerUrl.Text),
+                    new KeyValuePair<string, string>("WsUrl", txtWsUrl.Text),
+                    new KeyValuePair<string, string>("DegreeIndex", cboDegree.SelectedIndex.ToString()),
+                    new KeyValuePair<string, string>("Agt", txtAgt.Text),
+                    new KeyValuePair<string, string>("Me", txtMe.Text),
+                    new KeyValuePair<string, string>("Idx", txtIdx.Text),
+                    new KeyValuePair<string, string>("EpType", txtEpType.Text),
+                    new KeyValuePair<string, string>("EpVal", txtEpVal.Text),
+                    new KeyValuePair<string, string>("EpTag", txtEpTag.Text),
+                    new KeyValuePair<string, string>("SceneId", txtSceneId.Text),
+                    new KeyValuePair<string, string>("SceneType", txtSceneType.Text),
+                    new KeyValuePair<string, string>("SceneRgbw", txtSceneRgbw.Text)
+                });
+            }
+            catch (Exception ex)
+            {
+                AppendLog($"[설정] 입력값 저장 실패: {ex.Message}");
+            }
+        }
+
+        private static void ApplySavedText(TextBox textBox, Dictionary<string, string> values, string key)
+        {
+            string value = IniFile.Get(values, key);
+            if (value != null)
+            {
+                textBox.Text = value;
+            }
         }
 
         /// <summary>

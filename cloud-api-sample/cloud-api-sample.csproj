@@ -66,6 +66,9 @@
     <Compile Include="..\Shared\DailyFileLog.cs">
       <Link>DailyFileLog.cs</Link>
     </Compile>
+    <Compile Include="..\Shared\IniFile.cs">
+      <Link>IniFile.cs</Link>
+    </Compile>
     <Compile Include="Program.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
     <Compile Include="Protocol\CloudApiConfig.cs" />

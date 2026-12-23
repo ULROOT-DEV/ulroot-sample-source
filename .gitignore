@@ -10,6 +10,7 @@
 *.sln.docstates
 *.cache
 *.pdb
+*.ini
 
 # NuGet 패키지 (Visual Studio / nuget restore로 복원)
 packages/

@@ -126,13 +126,12 @@ namespace CloudApiSample.Client
                     {
                         try
                         {
-                            using (var sendCts = new CancellationTokenSource(TimeSpan.FromSeconds(3)))
-                            {
-                                JObject rmAuthPayload = BuildAuthPayload(config, "RmAuth");
-                                await SendTextAsync(ws, rmAuthPayload.ToString(Formatting.None), sendCts.Token)
-                                    .ConfigureAwait(false);
-                                StatusChanged?.Invoke(this, "[WS -> SEND RmAuth] 인증 해제 요청 전송 완료");
-                            }
+                            JObject rmAuthPayload = BuildAuthPayload(config, "RmAuth");
+                            await SendTextWithTimeoutAsync(
+                                ws,
+                                rmAuthPayload.ToString(Formatting.None),
+                                TimeSpan.FromSeconds(3)).ConfigureAwait(false);
+                            StatusChanged?.Invoke(this, "[WS -> SEND RmAuth] 인증 해제 요청 전송 완료");
                         }
                         catch
                         {
@@ -140,14 +139,13 @@ namespace CloudApiSample.Client
                         }
                     }
 
-                    // 2) 정상 Close 핸드셰이크 수행
+                    // 2) Close 프레임만 전송한다.
+                    // 수신 루프가 ReceiveAsync로 대기 중일 때 CloseAsync를 호출하면,
+                    // .NET Framework에서 close 응답을 수신 루프가 가져가 CloseAsync가 끝나지 않을 수 있다.
+                    // 그 경우 버튼 비활성화가 풀리지 않고 상태도 '연결됨'으로 남는다.
                     try
                     {
-                        using (var closeCts = new CancellationTokenSource(TimeSpan.FromSeconds(3)))
-                        {
-                            await ws.CloseAsync(WebSocketCloseStatus.NormalClosure, "Client disconnect", closeCts.Token)
-                                .ConfigureAwait(false);
-                        }
+                        await CloseOutputWithTimeoutAsync(ws, TimeSpan.FromSeconds(2)).ConfigureAwait(false);
                     }
                     catch
                     {
@@ -158,10 +156,55 @@ namespace CloudApiSample.Client
             finally
             {
                 try { cts?.Cancel(); } catch { }
+                try { ws.Abort(); } catch { }
                 try { ws.Dispose(); } catch { }
                 try { cts?.Dispose(); } catch { }
                 Disconnected?.Invoke(this, EventArgs.Empty);
             }
+        }
+
+        /// <summary>
+        /// 전송이 제한 시간 안에 끝나지 않으면 대기를 중단합니다. 남은 전송은 이후 Abort로 정리합니다.
+        /// </summary>
+        private static async Task SendTextWithTimeoutAsync(ClientWebSocket ws, string text, TimeSpan timeout)
+        {
+            Task sendTask = SendTextAsync(ws, text, CancellationToken.None);
+            Task finished = await Task.WhenAny(sendTask, Task.Delay(timeout)).ConfigureAwait(false);
+            if (finished != sendTask)
+            {
+                ObserveFault(sendTask);
+                throw new TimeoutException("WebSocket 전송 시간이 초과되었습니다.");
+            }
+
+            await sendTask.ConfigureAwait(false);
+        }
+
+        /// <summary>
+        /// 출력 방향 close만 수행합니다. 제한 시간을 넘기면 호출 측에서 소켓을 Abort합니다.
+        /// </summary>
+        private static async Task CloseOutputWithTimeoutAsync(ClientWebSocket ws, TimeSpan timeout)
+        {
+            Task closeTask = ws.CloseOutputAsync(
+                WebSocketCloseStatus.NormalClosure,
+                "Client disconnect",
+                CancellationToken.None);
+            Task finished = await Task.WhenAny(closeTask, Task.Delay(timeout)).ConfigureAwait(false);
+            if (finished != closeTask)
+            {
+                ObserveFault(closeTask);
+                return;
+            }
+
+            await closeTask.ConfigureAwait(false);
+        }
+
+        private static void ObserveFault(Task task)
+        {
+            task.ContinueWith(
+                t => { var ignored = t.Exception; },
+                CancellationToken.None,
+                TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+                TaskScheduler.Default);
         }
 
         /// <summary>
